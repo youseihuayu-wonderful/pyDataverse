@@ -1,0 +1,59 @@
+============================================================
+SPA-PATH VERIFICATION — PR #12381 / Issue #11537
+Time UTC: 2026-08-05T20:43:37Z
+============================================================
+
+## Scope note
+Local `mvn -Pct clean package docker:run` does NOT host the separate
+Dataverse SPA frontend app. Issue #11537 is labeled SPA because the SPA
+loads featured-item images via:
+
+  <img src="/api/access/dataverseFeaturedItemImage/{id}">
+
+That request authenticates with the browser session cookie
+(SessionCookieAuthMechanism), NOT with `?key=`.
+
+This verification exercises that exact SPA request path.
+
+## Prerequisite discovered
+`SessionCookieAuthMechanism` only works when:
+
+  dataverse.feature.api-session-auth=true
+
+Local docker-compose defaults enable `api-bearer-auth` but NOT
+`api-session-auth`. Without this flag, a logged-in JSF/SPA session still
+hits the Access API as `:guest`, so the image returns HTTP 204 even for
+the creator (while `?key=` still returns 200).
+
+For SPA realism, we enabled:
+  dataverse.feature.api-session-auth=true
+in target/dataverse/.../microprofile-config.properties and restarted
+dev_dataverse.
+
+## Test data
+- Creator: spaA962409
+- Unrelated: spaB962409
+- Unpublished collection: spa962409
+- Image URL: http://localhost:8080/api/access/dataverseFeaturedItemImage/11
+
+## Results (after enabling api-session-auth)
+
+| Case | Auth | HTTP | Result |
+|------|------|------|--------|
+| Creator list featuredItems | session cookie | 200 + imageFileUrl | PASS |
+| Creator download image (SPA img path) | session cookie, no ?key= | 200 image/png 543938B | PASS |
+| Unrelated download image | session cookie | 204 | PASS |
+| Anonymous download image | none | 204 | PASS |
+| Creator download image (API key control) | ?key= | 200 | PASS |
+
+## Verdict
+SPA request path for #11537 is FIXED on this PR build when session API
+auth is enabled (as expected for SPA environments):
+
+- Unpublished collection creator can retrieve featured-item image via
+  session/<img> path (HTTP 200)
+- Unrelated authenticated user cannot (HTTP 204)
+
+Full SPA UI chrome (separate frontend app) was not deployed locally;
+backend SPA access path that the <img> tag uses was verified end-to-end.
+============================================================
